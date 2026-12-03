@@ -20,7 +20,7 @@ export async function fetchAuthServerMetadata(authUrl) {
   return res.json();
 }
 
-// --- STEP 1: your turn ---------------------------------------------------------
+// --- STEP 1: your turn --------------------------------------------------------- // DONE
 
 /**
  * Builds the verifier that the MCP SDK's requireBearerAuth calls with every bearer token.
@@ -45,9 +45,22 @@ export async function fetchAuthServerMetadata(authUrl) {
  */
 export function createTokenVerifier({ issuer, jwks }) {
   return {
-    async verifyAccessToken(_token) {
-      // Remove this line and write the real thing. OAuthError and OAuthErrorCode are imported for you.
-      throw new OAuthError(OAuthErrorCode.InvalidToken, 'TODO: implement verifyAccessToken in server/auth.js');
+    async verifyAccessToken(token) {
+      let payload;
+      try {
+        ({ payload } = await jwtVerify(token, jwks, { issuer, algorithms: ['RS256'] }));
+      } catch (err) {
+        throw new OAuthError(OAuthErrorCode.InvalidToken, `Token rejected: ${err.code ?? err.message}`);
+      }
+      const aud = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
+      return {
+        token,
+        clientId: payload.client_id ?? '',
+        scopes: typeof payload.scope === 'string' ? payload.scope.split(' ').filter(Boolean) : [],
+        expiresAt: payload.exp,
+        resource: aud ? new URL(aud) : undefined,
+        extra: { sub: payload.sub },
+      };
     },
   };
 }
